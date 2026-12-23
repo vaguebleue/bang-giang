@@ -1,0 +1,2431 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bảng Giảng — Bảng trắng giảng bài cho Laptop & Bảng vẽ</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* Thiết lập nền tảng và chống cuộn/chọn văn bản nhầm khi vẽ */
+    :root {
+      --bg-ui: rgba(255, 255, 255, 0.84);
+      --bg-ui-hover: rgba(241, 245, 249, 0.95);
+      --bg-ui-active: rgba(37, 99, 235, 0.14);
+      --border-ui: rgba(15, 23, 42, 0.10);
+      --text-ui: #0f172a;
+      --text-muted: #64748b;
+      --accent: #2563eb;
+      --accent-text: #ffffff;
+      --shadow-ui: 0 12px 32px rgba(15, 23, 42, 0.10), 0 2px 6px rgba(15, 23, 42, 0.06);
+      --kbd-bg: rgba(15, 23, 42, 0.07);
+      --kbd-text: #475569;
+    }
+
+    body.dark-ui {
+      --bg-ui: rgba(20, 29, 38, 0.82);
+      --bg-ui-hover: rgba(36, 51, 66, 0.92);
+      --bg-ui-active: rgba(96, 165, 250, 0.24);
+      --border-ui: rgba(255, 255, 255, 0.14);
+      --text-ui: #f1f5f9;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-text: #0f172a;
+      --shadow-ui: 0 14px 36px rgba(0, 0, 0, 0.42), 0 2px 8px rgba(0, 0, 0, 0.28);
+      --kbd-bg: rgba(255, 255, 255, 0.12);
+      --kbd-text: #cbd5e1;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      color: var(--text-ui);
+      background-color: #ffffff;
+    }
+
+    /* Vùng vẽ 3 lớp canvas */
+    #canvas-stage {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      overflow: hidden;
+      cursor: none;
+    }
+
+    #canvas-stage.pan-cursor {
+      cursor: grab;
+    }
+    #canvas-stage.pan-cursor.panning {
+      cursor: grabbing;
+    }
+    #canvas-stage.text-cursor {
+      cursor: text;
+    }
+
+    #canvas-stage canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      pointer-events: none;
+    }
+
+    /* Thanh công cụ dạng kính mờ (Glassmorphism) */
+    .glass-panel {
+      background: var(--bg-ui);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border-ui);
+      box-shadow: var(--shadow-ui);
+      color: var(--text-ui);
+      transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    .tool-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      color: var(--text-ui);
+      background: transparent;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease, border-color 0.15s ease;
+    }
+    .tool-btn:hover:not(:disabled) {
+      background: var(--bg-ui-hover);
+    }
+    .tool-btn:active:not(:disabled) {
+      transform: scale(0.95);
+    }
+    .tool-btn.active {
+      background: var(--bg-ui-active);
+      color: var(--accent);
+      border-color: rgba(37, 99, 235, 0.28);
+    }
+    body.dark-ui .tool-btn.active {
+      border-color: rgba(56, 189, 248, 0.4);
+    }
+    .tool-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .kbd-badge {
+      position: absolute;
+      right: 2px;
+      bottom: 1px;
+      font-size: 9px;
+      font-weight: 600;
+      line-height: 1;
+      padding: 1px 3px;
+      border-radius: 4px;
+      color: var(--kbd-text);
+      background: var(--kbd-bg);
+      pointer-events: none;
+    }
+
+    .divider-v {
+      width: 1px;
+      height: 24px;
+      background: var(--border-ui);
+      margin: 0 4px;
+      flex-shrink: 0;
+    }
+    .divider-h {
+      height: 1px;
+      width: 24px;
+      background: var(--border-ui);
+      margin: 4px auto;
+      flex-shrink: 0;
+    }
+
+    .popover-panel {
+      background: var(--bg-ui);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--border-ui);
+      box-shadow: var(--shadow-ui);
+      color: var(--text-ui);
+      border-radius: 16px;
+    }
+
+    /* Chế độ trình chiếu tối giản (phím F) */
+    body.presentation-mode .hide-in-present {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-8px) scale(0.98);
+    }
+    body.presentation-mode #top-left-bar,
+    body.presentation-mode #color-toolbar {
+      opacity: 0;
+      pointer-events: none;
+    }
+    body.presentation-mode #bottom-bar {
+      opacity: 0.28;
+    }
+    body.presentation-mode #bottom-bar:hover {
+      opacity: 1;
+    }
+    body.presentation-mode #main-toolbar {
+      opacity: 0.25;
+    }
+    body.presentation-mode #main-toolbar:hover {
+      opacity: 1;
+    }
+
+    /* Ô nhập văn bản trực tiếp trên bảng */
+    #text-editor-overlay {
+      position: fixed;
+      z-index: 60;
+      min-width: 120px;
+      min-height: 36px;
+      padding: 4px 8px;
+      border: 1.5px dashed var(--accent);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.2);
+      backdrop-filter: blur(4px);
+      outline: none;
+      resize: none;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, sans-serif;
+      line-height: 1.35;
+      white-space: pre-wrap;
+    }
+
+    /* Thanh trượt tinh chỉnh */
+    input[type="range"].studio-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--border-ui);
+      outline: none;
+    }
+    input[type="range"].studio-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+    }
+
+    /* Kéo thả ảnh lên bảng */
+    #drop-overlay {
+      position: fixed;
+      inset: 16px;
+      z-index: 90;
+      border: 3px dashed var(--accent);
+      border-radius: 24px;
+      background: rgba(37, 99, 235, 0.10);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    #drop-overlay.show {
+      display: flex;
+    }
+
+    /* Thanh cuộn đẹp trong drawer thumbnail */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.35);
+      border-radius: 999px;
+    }
+
+    /* Tránh nút bị bôi đen khi kéo toolbar */
+    .no-select {
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Dòng gợi ý ban đầu cực mờ, tự ẩn khi đặt bút */
+    #empty-hint {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 5;
+      transition: opacity 0.35s ease;
+    }
+  </style>
+</head>
+<body>
+  <!-- KHU VỰC 3 LỚP CANVAS CHỒNG KHÍT NHAU -->
+  <div id="canvas-stage" aria-label="Bảng vẽ giảng bài">
+    <canvas id="bgCanvas"></canvas>
+    <canvas id="mainCanvas"></canvas>
+    <canvas id="liveCanvas"></canvas>
+  </div>
+
+  <!-- Gợi ý nhỏ mờ khi trang mới hoàn toàn trống -->
+  <div id="empty-hint">
+    <div id="empty-hint-text" class="text-center px-6 opacity-35 select-none">
+      <p class="text-base sm:text-lg font-medium tracking-tight">Bắt đầu viết hoặc dán ảnh đề bài (Ctrl+V)</p>
+      <p class="text-xs sm:text-sm mt-1">Phím nhanh: P Bút · H Highlight · E Tẩy nét · L Laser · ? Xem phím tắt</p>
+    </div>
+  </div>
+
+  <!-- Lớp báo hiệu khi kéo thả file ảnh/PDF vào bảng -->
+  <div id="drop-overlay">
+    <div class="glass-panel rounded-2xl px-8 py-5 text-center">
+      <p class="text-lg font-semibold">Thả ảnh đề bài hoặc file PDF vào đây</p>
+      <p class="text-sm opacity-75 mt-1">Tự động căn giữa gọn gàng trên bảng để bạn viết lời giải</p>
+    </div>
+  </div>
+
+  <!-- MENU GÓC TRÊN BÊN TRÁI (Tên app, menu tệp, trạng thái lưu) -->
+  <div id="top-left-bar" class="fixed top-3 left-3 z-40 flex items-center gap-2 no-select">
+    <div class="glass-panel rounded-2xl p-1.5 flex items-center gap-1.5">
+      <button id="btn-menu" class="flex items-center gap-2 px-2.5 h-9 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer" title="Menu tệp & tùy chọn">
+        <div class="w-7 h-7 rounded-lg flex items-center justify-center shadow-sm" style="background: linear-gradient(135deg, #2563eb, #0ea5e9);">
+          <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20h9"/>
+            <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/>
+          </svg>
+        </div>
+        <div class="text-left leading-tight hidden sm:block">
+          <div class="text-sm font-bold tracking-tight">Bảng Giảng</div>
+          <div id="save-status" class="text-[10px] opacity-65 font-medium">Đã lưu cục bộ</div>
+        </div>
+        <svg class="w-3.5 h-3.5 opacity-60 ml-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+    </div>
+
+    <!-- Nút mở nhanh bảng phím tắt -->
+    <button id="btn-shortcuts" class="glass-panel tool-btn !rounded-2xl !w-10 !h-12 hidden sm:inline-flex" title="Phím tắt & Mẹo bảng vẽ (?)">
+      <span class="font-bold text-sm">?</span>
+    </button>
+  </div>
+
+  <!-- POPOVER MENU TỆP -->
+  <div id="file-menu" class="popover-panel fixed top-16 left-3 z-50 w-72 p-2 hidden no-select">
+    <div class="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider opacity-55">Tài liệu đề bài</div>
+    <button id="menu-insert-img" class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium hover:bg-black/5 transition text-left">
+      <svg class="w-4 h-4 opacity-80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+      <span class="flex-1">Chèn ảnh đề bài</span>
+      <span class="text-[11px] opacity-50">Ctrl+V</span>
+    </button>
+    <button id="menu-import-pdf" class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium hover:bg-black/5 transition text-left">
+      <svg class="w-4 h-4 opacity-80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></svg>
+      <span class="flex-1">Nhập file PDF thành các trang</span>
+    </button>
+
+    <div class="my-1.5 border-t border-current opacity-10"></div>
+    <div class="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider opacity-55">Xuất & Lưu bài giảng</div>
+    <button id="menu-export-png" class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium hover:bg-black/5 transition text-left">
+      <svg class="w-4 h-4 opacity-80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      <span class="flex-1">Xuất trang hiện tại (PNG)</span>
+    </button>
+    <button id="menu-export-pdf" class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium hover:bg-black/5 transition text-left">
+      <svg class="w-4 h-4 opacity-80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 15h6"/></svg>
+      <span class="flex-1">Xuất toàn bộ bài giảng (PDF)</span>
+    </button>
+    <button id="menu-save-json" class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium hover:bg-black/5 transition text-left">
+      <svg class="w-4 h-4 opacity-80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+      <span class="flex-1">Lưu file bài giảng (.json)</span>
+    </button>
+    <button id="menu-open-json" class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium hover:bg-black/5 transition text-left">
+      <svg class="w-4 h-4 opacity-80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+      <span class="flex-1">Mở file bài giảng (.json)</span>
+    </button>
+
+    <div class="my-1.5 border-t border-current opacity-10"></div>
+    <button id="menu-presentation" class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium hover:bg-black/5 transition text-left">
+      <svg class="w-4 h-4 opacity-80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+      <span class="flex-1">Chế độ trình chiếu gọn</span>
+      <span class="text-[11px] opacity-50">F</span>
+    </button>
+    <button id="menu-shortcuts-open" class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium hover:bg-black/5 transition text-left">
+      <svg class="w-4 h-4 opacity-80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      <span class="flex-1">Phím tắt & Mẹo bảng vẽ</span>
+      <span class="text-[11px] opacity-50">?</span>
+    </button>
+  </div>
+
+  <!-- Input file ẩn -->
+  <input id="input-image" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
+  <input id="input-pdf" type="file" accept="application/pdf" class="hidden" />
+  <input id="input-json" type="file" accept="application/json,.json" class="hidden" />
+
+  <!-- THANH CÔNG CỤ CHÍNH NỔI PHÍA TRÊN (Có tay cầm kéo dời tự do) -->
+  <div id="main-toolbar" class="fixed top-3 left-1/2 -translate-x-1/2 z-40 no-select max-w-[96vw]">
+    <div class="glass-panel rounded-2xl p-1.5 flex items-center gap-1 overflow-x-auto custom-scroll">
+      <!-- Tay cầm kéo di chuyển toolbar -->
+      <div id="toolbar-drag-handle" class="flex items-center justify-center w-6 h-9 cursor-grab active:cursor-grabbing opacity-45 hover:opacity-85 shrink-0" title="Kéo để dời thanh công cụ">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor">
+          <circle cx="5" cy="3" r="1.3"/><circle cx="11" cy="3" r="1.3"/>
+          <circle cx="5" cy="8" r="1.3"/><circle cx="11" cy="8" r="1.3"/>
+          <circle cx="5" cy="13" r="1.3"/><circle cx="11" cy="13" r="1.3"/>
+        </svg>
+      </div>
+
+      <!-- Bút mực -->
+      <button class="tool-btn active" data-tool="pen" title="Bút mực (P)">
+        <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 19l7-7 3 3-7 7-3-3z"/>
+          <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/>
+          <path d="M2 2l7.586 7.586"/>
+          <circle cx="11" cy="11" r="2"/>
+        </svg>
+        <span class="kbd-badge">P</span>
+      </button>
+
+      <!-- Bút dạ quang (Highlighter) -->
+      <button class="tool-btn" data-tool="highlighter" title="Bút dạ quang (H)">
+        <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m9 11-6 6v3h9l3-3"/>
+          <path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>
+        </svg>
+        <span class="kbd-badge">H</span>
+      </button>
+
+      <!-- Tẩy theo nét -->
+      <button class="tool-btn" data-tool="eraser" title="Tẩy theo nét (E)">
+        <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/>
+          <path d="M22 21H7"/>
+          <path d="m5 11 9 9"/>
+        </svg>
+        <span class="kbd-badge">E</span>
+      </button>
+
+      <!-- Bút laser -->
+      <button class="tool-btn" data-tool="laser" title="Bút Laser chỉ điểm (L)">
+        <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3" fill="#ef4444" stroke="#ef4444"/>
+          <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>
+        </svg>
+        <span class="kbd-badge">L</span>
+      </button>
+
+      <div class="divider-v"></div>
+
+      <!-- Hình học (có popup chọn) -->
+      <button id="btn-shape-tool" class="tool-btn" data-tool="shape" title="Hình học (S) — Giữ Shift để vẽ chuẩn góc/tỉ lệ">
+        <svg id="shape-tool-icon" class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="5" y1="19" x2="19" y2="5"/>
+          <polyline points="11 5 19 5 19 13"/>
+        </svg>
+        <span class="kbd-badge">S</span>
+      </button>
+
+      <!-- Chèn chữ -->
+      <button class="tool-btn" data-tool="text" title="Chèn chữ (T)">
+        <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="4 7 4 4 20 4 20 7"/>
+          <line x1="9" y1="20" x2="15" y2="20"/>
+          <line x1="12" y1="4" x2="12" y2="20"/>
+        </svg>
+        <span class="kbd-badge">T</span>
+      </button>
+
+      <!-- Kéo bảng (Pan) -->
+      <button class="tool-btn" data-tool="pan" title="Kéo bảng (M hoặc giữ Space)">
+        <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/>
+          <path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2"/>
+          <path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/>
+          <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>
+        </svg>
+        <span class="kbd-badge">M</span>
+      </button>
+
+      <div class="divider-v"></div>
+
+      <!-- Undo / Redo -->
+      <button id="btn-undo" class="tool-btn" title="Hoàn tác (Ctrl+Z)" disabled>
+        <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 7v6h6"/>
+          <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>
+        </svg>
+      </button>
+      <button id="btn-redo" class="tool-btn" title="Làm lại (Ctrl+Y)" disabled>
+        <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 7v6h-6"/>
+          <path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/>
+        </svg>
+      </button>
+
+      <!-- Xóa sạch trang hiện tại (có Undo, không popup xác nhận) -->
+      <button id="btn-clear-page" class="tool-btn hover:!text-red-500" title="Xóa sạch nét trên trang (có thể Ctrl+Z)">
+        <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="3 6 5 6 21 6"/>
+          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- POPOVER CHỌN LOẠI HÌNH HỌC -->
+  <div id="shape-popover" class="popover-panel fixed z-50 p-1.5 hidden no-select">
+    <div class="flex items-center gap-1">
+      <button class="tool-btn shape-option" data-shape="line" title="Đường thẳng (giữ Shift khóa góc 45°)">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="4" y1="20" x2="20" y2="4"/></svg>
+      </button>
+      <button class="tool-btn shape-option active" data-shape="arrow" title="Mũi tên (giữ Shift khóa góc 45°)">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="19" x2="19" y2="5"/><polyline points="11 5 19 5 19 13"/></svg>
+      </button>
+      <button class="tool-btn shape-option" data-shape="rect" title="Chữ nhật (giữ Shift vẽ hình vuông)">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="1.5"/></svg>
+      </button>
+      <button class="tool-btn shape-option" data-shape="ellipse" title="Hình elip / tròn (giữ Shift vẽ hình tròn)">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><ellipse cx="12" cy="12" rx="8" ry="6.5"/></svg>
+      </button>
+    </div>
+    <div class="text-[10px] opacity-60 text-center pt-1 pb-0.5 px-2">Giữ Shift để khóa vuông / tròn / 45°</div>
+  </div>
+
+  <!-- THANH CHỌN MÀU & CỠ NÉT GỌN GÀNG BÊN TRÁI -->
+  <div id="color-toolbar" class="fixed left-3 top-1/2 -translate-y-1/2 z-40 no-select">
+    <div class="glass-panel rounded-2xl p-2 flex flex-col items-center gap-2 w-[54px]">
+      <!-- 5 màu thông minh tự đổi theo nền sáng/tối -->
+      <div id="color-swatches" class="flex flex-col items-center gap-2"></div>
+
+      <!-- Chọn màu tùy ý -->
+      <label class="w-7 h-7 rounded-full border border-current/20 cursor-pointer flex items-center justify-center overflow-hidden relative hover:scale-105 transition" title="Chọn màu tùy ý">
+        <input id="custom-color-input" type="color" class="opacity-0 absolute inset-0 w-full h-full cursor-pointer" value="#2563eb" />
+        <span class="w-full h-full rounded-full" style="background: conic-gradient(#ef4444, #f59e0b, #10b981, #3b82f6, #8b5cf6, #ef4444);"></span>
+      </label>
+
+      <div class="divider-h"></div>
+
+      <!-- 4 mức cỡ nét -->
+      <div class="flex flex-col items-center gap-1.5 w-full" title="Cỡ nét ([ giảm, ] tăng)">
+        <button class="size-preset w-9 h-7 rounded-lg flex items-center justify-center hover:bg-black/5 transition" data-size="2" title="Mảnh (2px)">
+          <span class="rounded-full bg-current" style="width: 4px; height: 4px;"></span>
+        </button>
+        <button class="size-preset w-9 h-7 rounded-lg flex items-center justify-center hover:bg-black/5 transition active" data-size="3.5" title="Vừa (3.5px)">
+          <span class="rounded-full bg-current" style="width: 7px; height: 7px;"></span>
+        </button>
+        <button class="size-preset w-9 h-7 rounded-lg flex items-center justify-center hover:bg-black/5 transition" data-size="6" title="Đậm (6px)">
+          <span class="rounded-full bg-current" style="width: 11px; height: 11px;"></span>
+        </button>
+        <button class="size-preset w-9 h-7 rounded-lg flex items-center justify-center hover:bg-black/5 transition" data-size="10" title="Rất đậm (10px)">
+          <span class="rounded-full bg-current" style="width: 15px; height: 15px;"></span>
+        </button>
+      </div>
+
+      <!-- Thanh trượt tinh chỉnh -->
+      <div class="w-full px-0.5 pt-0.5 flex flex-col items-center gap-1">
+        <input id="size-slider" type="range" min="1" max="24" step="0.5" value="3.5" class="studio-slider" title="Tinh chỉnh cỡ nét" />
+        <span id="size-label" class="text-[10px] font-semibold opacity-65">3.5</span>
+      </div>
+
+      <div class="divider-h"></div>
+
+      <!-- Bật / tắt lực nhấn bút -->
+      <button id="btn-pressure" class="tool-btn !w-9 !h-9 !rounded-xl active" title="Bật/tắt lực nhấn bút cảm ứng (Pressure)">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M4 20c4-1 7-4 10-10 1.5-3 3-5 6-6"/>
+          <circle cx="6" cy="18" r="2.5" fill="currentColor"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- THANH QUẢN LÝ TRANG, NỀN & ZOOM Ở DƯỚI CÙNG -->
+  <div id="bottom-bar" class="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 no-select max-w-[96vw]">
+    <!-- Quản lý trang -->
+    <div class="glass-panel rounded-2xl p-1 flex items-center gap-0.5">
+      <button id="btn-prev-page" class="tool-btn !w-8 !h-9" title="Trang trước (PageUp)">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
+      <button id="btn-open-thumbnails" class="px-2.5 h-9 rounded-xl text-xs font-semibold hover:bg-black/5 transition min-w-[54px] text-center" title="Xem danh sách tất cả trang">
+        <span id="page-indicator">1 / 1</span>
+      </button>
+      <button id="btn-next-page" class="tool-btn !w-8 !h-9" title="Trang sau (PageDown)">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+
+      <div class="divider-v !h-5"></div>
+
+      <button id="btn-add-page" class="tool-btn !w-8 !h-9" title="Thêm trang mới">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+      <button id="btn-dup-page" class="tool-btn !w-8 !h-9 hidden sm:inline-flex" title="Nhân bản trang hiện tại">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      </button>
+      <button id="btn-del-page" class="tool-btn !w-8 !h-9 hover:!text-red-500" title="Xóa trang hiện tại">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
+      </button>
+    </div>
+
+    <!-- Cài đặt nền & lưới -->
+    <div class="glass-panel rounded-2xl p-1 flex items-center">
+      <button id="btn-bg-settings" class="flex items-center gap-1.5 px-3 h-9 rounded-xl text-xs font-semibold hover:bg-black/5 transition" title="Cài đặt nền bảng & lưới">
+        <span id="bg-preview-dot" class="w-3.5 h-3.5 rounded-full border border-current/25"></span>
+        <span class="hidden sm:inline">Nền & Lưới</span>
+      </button>
+    </div>
+
+    <!-- Điều khiển Zoom -->
+    <div class="glass-panel rounded-2xl p-1 hidden sm:flex items-center gap-0.5">
+      <button id="btn-zoom-out" class="tool-btn !w-8 !h-9" title="Thu nhỏ (Ctrl+-)">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+      <button id="btn-zoom-reset" class="px-2 h-9 rounded-xl text-xs font-semibold hover:bg-black/5 transition min-w-[48px]" title="Về 100% (Ctrl+0)">
+        <span id="zoom-label">100%</span>
+      </button>
+      <button id="btn-zoom-in" class="tool-btn !w-8 !h-9" title="Phóng to (Ctrl++)">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- POPOVER CÀI ĐẶT NỀN & LƯỚI -->
+  <div id="bg-popover" class="popover-panel fixed bottom-16 left-1/2 -translate-x-1/2 z-50 w-[300px] p-3.5 hidden no-select">
+    <div class="text-xs font-bold uppercase tracking-wider opacity-60 mb-2">Màu nền bảng</div>
+    <div class="grid grid-cols-4 gap-2 mb-3">
+      <button class="bg-choice flex flex-col items-center gap-1 p-1.5 rounded-xl border border-transparent hover:bg-black/5 transition" data-bg="white">
+        <span class="w-full h-7 rounded-lg border border-slate-300" style="background:#ffffff;"></span>
+        <span class="text-[10px] font-medium">Trắng</span>
+      </button>
+      <button class="bg-choice flex flex-col items-center gap-1 p-1.5 rounded-xl border border-transparent hover:bg-black/5 transition" data-bg="cream">
+        <span class="w-full h-7 rounded-lg border border-amber-200" style="background:#fdf6e3;"></span>
+        <span class="text-[10px] font-medium">Kem dịu</span>
+      </button>
+      <button class="bg-choice flex flex-col items-center gap-1 p-1.5 rounded-xl border border-transparent hover:bg-black/5 transition" data-bg="greenboard">
+        <span class="w-full h-7 rounded-lg border border-emerald-900" style="background:#1c3b2f;"></span>
+        <span class="text-[10px] font-medium">Bảng xanh</span>
+      </button>
+      <button class="bg-choice flex flex-col items-center gap-1 p-1.5 rounded-xl border border-transparent hover:bg-black/5 transition" data-bg="blackboard">
+        <span class="w-full h-7 rounded-lg border border-slate-700" style="background:#14171c;"></span>
+        <span class="text-[10px] font-medium">Bảng đen</span>
+      </button>
+    </div>
+
+    <div class="text-xs font-bold uppercase tracking-wider opacity-60 mb-2">Kiểu lưới</div>
+    <div class="grid grid-cols-4 gap-1.5 mb-3">
+      <button class="grid-choice py-2 rounded-xl text-[11px] font-medium border border-transparent hover:bg-black/5 transition" data-grid="none">Trơn</button>
+      <button class="grid-choice py-2 rounded-xl text-[11px] font-medium border border-transparent hover:bg-black/5 transition" data-grid="square">Ô ly</button>
+      <button class="grid-choice py-2 rounded-xl text-[11px] font-medium border border-transparent hover:bg-black/5 transition" data-grid="lined">Dòng kẻ</button>
+      <button class="grid-choice py-2 rounded-xl text-[11px] font-medium border border-transparent hover:bg-black/5 transition" data-grid="dot">Chấm bi</button>
+    </div>
+
+    <div class="flex items-center gap-2 mb-3">
+      <button id="btn-apply-bg-all" class="flex-1 py-1.5 rounded-xl text-xs font-semibold border border-current/15 hover:bg-black/5 transition">Áp dụng cho tất cả trang</button>
+    </div>
+
+    <div class="border-t border-current/10 pt-2.5 flex items-center gap-2">
+      <button id="btn-bg-insert-img" class="flex-1 py-1.5 rounded-xl text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 transition">Chèn ảnh nền</button>
+      <button id="btn-bg-remove-img" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-red-400/40 text-red-500 hover:bg-red-500/10 transition hidden">Xóa ảnh</button>
+    </div>
+  </div>
+
+  <!-- NGĂN XEM NHANH DANH SÁCH TRANG (THUMBNAILS) -->
+  <div id="thumbnail-drawer" class="popover-panel fixed bottom-16 left-1/2 -translate-x-1/2 z-50 w-[92vw] max-w-3xl max-h-[56vh] p-4 hidden no-select flex flex-col">
+    <div class="flex items-center justify-between mb-3">
+      <div class="text-sm font-bold">Danh sách trang giảng bài</div>
+      <div class="flex items-center gap-2">
+        <button id="btn-thumb-add" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 transition">+ Thêm trang</button>
+        <button id="btn-thumb-close" class="tool-btn !w-8 !h-8" title="Đóng">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+    <div id="thumbnail-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 overflow-y-auto custom-scroll pr-1 pb-1"></div>
+  </div>
+
+  <!-- MODAL PHÍM TẮT & MẸO BẢNG VẼ -->
+  <div id="shortcuts-modal" class="fixed inset-0 z-[80] hidden items-center justify-center p-4 bg-black/40 backdrop-blur-sm no-select">
+    <div class="popover-panel w-full max-w-2xl max-h-[85vh] overflow-y-auto custom-scroll p-5 sm:p-6">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="text-lg font-bold tracking-tight">Phím tắt & Mẹo tối ưu cho bảng vẽ</h2>
+          <p class="text-xs opacity-65 mt-0.5">Thiết kế tối ưu để tay trái giữ bàn phím, tay phải cầm bút</p>
+        </div>
+        <button id="btn-close-shortcuts" class="tool-btn !w-9 !h-9" title="Đóng">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-sm mb-5">
+        <div class="flex justify-between py-1 border-b border-current/10"><span>Bút mực</span><kbd class="font-mono text-xs px-2 py-0.5 rounded bg-current/10">P</kbd></div>
+        <div class="flex justify-between py-1 border-b border-current/10"><span>Bút dạ quang (Highlighter)</span><kbd class="font-mono text-xs px-2 py-0.5 rounded bg-current/10">H</kbd></div>
+        <div class="flex justify-between py-1 border-b border-current/10"><span>Tẩy theo nét</span><kbd class="font-mono text-xs px-2 py-0.5 rounded bg-current/10">E</kbd></div>
+        <div class="flex justify-between py-1 border-b border-current/10"><span>Bút Laser chỉ điểm</span><kbd class="font-mono text-xs px-2 py-0.5 rounded bg-current/10">L</kbd></div>
+        <div class="flex justify-between py-1 border-b border-current/10"><span>Hình học (giữ Shift chuẩn tỉ lệ)</span><kbd class="font-mono text-xs px-2 py-0.5 rounded bg-current/10">S</kbd></div>
+        <div class="flex justify-between py-1 border-b border-current/10"><span>Chèn chữ</span><kbd class="font-mono text-xs px-2 py-0.5 rounded bg-current/10">T</kbd></div>
+        <div class="flex justify-between py-1 border-b border-current/10"><span>Kéo bảng (Pan)</span><kbd class="font-mono text-xs px-2 py-0.5 rounded bg-current/10">M / giữ Space</kbd></div>
+        <div class="flex justify-between py-1 border-b border-current/10"><span>Đổi nhanh 5 màu mực</span><kbd class="font-mono text-xs px-2 py-0.5 rounded bg-current/10">1 – 5</kbd></div>
+        <div class="flex justify-between py-1 border-b border-current/10"><span>Giảm / tăng cỡ nét</span><kbd class="font-mono text-xs px-2 py-0.5 rounded bg-current/10">[  /  ]</kbd></div>
+        <div class="flex justify-between py-1 border-b border-current/10"><span>Hoàn tác / Làm lại</span><kbd class="font-mono text-xs px-2 py-0.5 rounded bg-current/10">Ctrl+Z / Y</kbd></div>
+        <div class="flex justify-between py-1 border-b border-current/10"><span>Zoom / Về 100%</span><kbd class="font-mono text-xs px-2 py-0.5 rounded bg-current/10">Ctrl+Cuộn / Ctrl+0</kbd></div>
+        <div class="flex justify-between py-1 border-b border-current/10"><span>Dán ảnh đề bài</span><kbd class="font-mono text-xs px-2 py-0.5 rounded bg-current/10">Ctrl+V</kbd></div>
+        <div class="flex justify-between py-1 border-b border-current/10"><span>Chuyển trang trước / sau</span><kbd class="font-mono text-xs px-2 py-0.5 rounded bg-current/10">PgUp / PgDn</kbd></div>
+        <div class="flex justify-between py-1 border-b border-current/10"><span>Chế độ trình chiếu gọn</span><kbd class="font-mono text-xs px-2 py-0.5 rounded bg-current/10">F</kbd></div>
+      </div>
+
+      <div class="rounded-2xl p-3.5 text-xs leading-relaxed border border-blue-500/25 bg-blue-500/10">
+        <div class="font-bold mb-1.5 text-sm">Mẹo tối ưu cho bảng vẽ điện tử (Wacom, XP-Pen, Huion...)</div>
+        <ul class="list-disc pl-4 space-y-1 opacity-90">
+          <li><strong>Nút trên thân bút:</strong> Nhấn giữ nút hông (chuột phải) để tạm kéo bảng; dùng đầu tẩy của bút để tự động chuyển sang tẩy theo nét.</li>
+          <li><strong>Lực nhấn trên Windows:</strong> Bật <em>Windows Ink</em> trong driver bảng vẽ để trình duyệt nhận lực nhấn mượt, và tắt <em>"Press and hold for right-click"</em> trong cài đặt Pen & Windows Ink để tránh vòng xoay khựng nét.</li>
+          <li><strong>Không bị méo hình:</strong> Bật tùy chọn <em>Force proportions / Keep aspect ratio</em> trong driver để hình tròn bạn vẽ ra đúng tỉ lệ trên màn hình laptop.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast thông báo gọn nhẹ -->
+  <div id="toast-container" class="fixed top-16 right-4 z-[95] flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* =====================================================================
+       * 1. CẤU HÌNH NỀN, BẢNG MÀU THÔNG MINH & TRẠNG THÁI ỨNG DỤNG
+       * ===================================================================== */
+      const BG_THEMES = {
+        white:      { name: 'Trắng',     hex: '#ffffff', grid: 'rgba(15, 23, 42, 0.085)', dot: 'rgba(15, 23, 42, 0.16)', dark: false },
+        cream:      { name: 'Kem dịu',   hex: '#fdf6e3', grid: 'rgba(120, 90, 40, 0.10)', dot: 'rgba(120, 90, 40, 0.18)', dark: false },
+        greenboard: { name: 'Bảng xanh', hex: '#1c3b2f', grid: 'rgba(255, 255, 255, 0.08)', dot: 'rgba(255, 255, 255, 0.16)', dark: true },
+        blackboard: { name: 'Bảng đen',  hex: '#14171c', grid: 'rgba(255, 255, 255, 0.075)', dot: 'rgba(255, 255, 255, 0.15)', dark: true },
+      };
+
+      const PALETTES = {
+        light: ['#0f172a', '#2563eb', '#dc2626', '#16a34a', '#ea580c'],
+        dark:  ['#f8fafc', '#38bdf8', '#fb7185', '#4ade80', '#facc15'],
+      };
+
+      const DEFAULT_STATE = {
+        tool: 'pen',            // pen | highlighter | eraser | laser | shape | text | pan
+        shapeType: 'arrow',     // line | arrow | rect | ellipse
+        colorIndex: 0,
+        color: PALETTES.light[0],
+        size: 3.5,
+        usePressure: true,
+        zoom: 1,
+        panX: 0,
+        panY: 0,
+        pages: [],
+        currentPageIndex: 0,
+      };
+
+      let state = { ...DEFAULT_STATE };
+      let currentStroke = null;       // Nét bút đang vẽ trực tiếp trên liveCanvas
+      let currentShape = null;        // Hình học đang xem trước khi kéo
+      let laserTrail = [];            // Mảng điểm laser có timestamp
+      let hoverPoint = null;          // Tọa độ con trỏ hover {x, y, screenX, screenY, pointerType, buttons}
+      let hoveredEraseIds = new Set();// ID các nét sắp bị xóa khi rê tẩy
+      let isErasing = false;
+      let isPanning = false;
+      let spacePressed = false;
+      let tempToolOverride = null;    // 'eraser' | 'pan' khi giữ nút trên bút hoặc Space
+      let lastPanScreen = { x: 0, y: 0 };
+      let activeTextEditor = null;
+      let imageCache = new Map();     // page.bgImageDataUrl -> HTMLImageElement
+      let saveTimer = null;
+      let laserAnimId = null;
+
+      // DOM elements
+      const stage = document.getElementById('canvas-stage');
+      const bgCanvas = document.getElementById('bgCanvas');
+      const mainCanvas = document.getElementById('mainCanvas');
+      const liveCanvas = document.getElementById('liveCanvas');
+      const bgCtx = bgCanvas.getContext('2d');
+      const mainCtx = mainCanvas.getContext('2d');
+      const liveCtx = liveCanvas.getContext('2d');
+      const emptyHint = document.getElementById('empty-hint');
+      const saveStatus = document.getElementById('save-status');
+
+      let dpr = Math.max(1, window.devicePixelRatio || 1);
+      let viewW = window.innerWidth;
+      let viewH = window.innerHeight;
+
+      /* =====================================================================
+       * 2. QUẢN LÝ TRANG & LỊCH SỬ UNDO / REDO
+       * ===================================================================== */
+      function uid() {
+        return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      }
+
+      function createPage(bg = 'white', grid = 'dot') {
+        return {
+          id: uid(),
+          bg,
+          grid,
+          bgImage: null, // { dataUrl, width, height }
+          items: [],     // Danh sách vector { id, type, tool, points, color, size, alpha, ... }
+          undoStack: [],
+          redoStack: [],
+        };
+      }
+
+      function getPage() {
+        if (!state.pages.length) {
+          state.pages.push(createPage('white', 'dot'));
+          state.currentPageIndex = 0;
+        }
+        return state.pages[state.currentPageIndex];
+      }
+
+      function pushHistory(page) {
+        // Chỉ lưu bản sao nhẹ của items để Undo/Redo cực nhanh
+        const snapshot = JSON.stringify(page.items);
+        page.undoStack.push(snapshot);
+        if (page.undoStack.length > 50) page.undoStack.shift();
+        page.redoStack = [];
+        updateUndoRedoUI();
+      }
+
+      function undo() {
+        const page = getPage();
+        if (!page.undoStack.length) return;
+        page.redoStack.push(JSON.stringify(page.items));
+        page.items = JSON.parse(page.undoStack.pop());
+        renderMain();
+        updateUndoRedoUI();
+        updateEmptyHint();
+        scheduleSave();
+      }
+
+      function redo() {
+        const page = getPage();
+        if (!page.redoStack.length) return;
+        page.undoStack.push(JSON.stringify(page.items));
+        page.items = JSON.parse(page.redoStack.pop());
+        renderMain();
+        updateUndoRedoUI();
+        updateEmptyHint();
+        scheduleSave();
+      }
+
+      function updateUndoRedoUI() {
+        const page = getPage();
+        document.getElementById('btn-undo').disabled = page.undoStack.length === 0;
+        document.getElementById('btn-redo').disabled = page.redoStack.length === 0;
+      }
+
+      function updateEmptyHint() {
+        const page = getPage();
+        const isEmpty = page.items.length === 0 && !page.bgImage;
+        emptyHint.style.opacity = isEmpty ? '1' : '0';
+      }
+
+      /* =====================================================================
+       * 3. LƯU TRỮ CỤC BỘ (INDEXEDDB + FALLBACK LOCALSTORAGE)
+       * ===================================================================== */
+      const DB_NAME = 'BangGiangDB_v1';
+      const STORE_NAME = 'workspace';
+
+      function openDB() {
+        return new Promise((resolve, reject) => {
+          if (!window.indexedDB) return reject(new Error('No IndexedDB'));
+          const req = indexedDB.open(DB_NAME, 1);
+          req.onupgradeneeded = (e) => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains(STORE_NAME)) {
+              db.createObjectStore(STORE_NAME);
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      function serializeData() {
+        return {
+          version: 1,
+          currentPageIndex: state.currentPageIndex,
+          pages: state.pages.map(p => ({
+            id: p.id,
+            bg: p.bg,
+            grid: p.grid,
+            bgImage: p.bgImage,
+            items: p.items,
+          })),
+        };
+      }
+
+      async function saveToStorage() {
+        saveStatus.textContent = 'Đang lưu...';
+        const payload = serializeData();
+        try {
+          const db = await openDB();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            tx.objectStore(STORE_NAME).put(payload, 'current');
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+          });
+          saveStatus.textContent = 'Đã lưu cục bộ';
+        } catch (err) {
+          try {
+            localStorage.setItem(DB_NAME, JSON.stringify(payload));
+            saveStatus.textContent = 'Đã lưu cục bộ';
+          } catch (_) {
+            saveStatus.textContent = 'Không thể lưu tự động';
+          }
+        }
+      }
+
+      function scheduleSave() {
+        saveStatus.textContent = 'Chưa lưu...';
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(saveToStorage, 650);
+      }
+
+      async function loadFromStorage() {
+        let data = null;
+        try {
+          const db = await openDB();
+          data = await new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE_NAME, 'readonly');
+            const req = tx.objectStore(STORE_NAME).get('current');
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+        } catch (_) {
+          try {
+            const raw = localStorage.getItem(DB_NAME);
+            if (raw) data = JSON.parse(raw);
+          } catch (__) {}
+        }
+
+        if (data && Array.isArray(data.pages) && data.pages.length > 0) {
+          state.pages = data.pages.map(p => ({
+            id: p.id || uid(),
+            bg: p.bg || 'white',
+            grid: p.grid || 'none',
+            bgImage: p.bgImage || null,
+            items: Array.isArray(p.items) ? p.items : [],
+            undoStack: [],
+            redoStack: [],
+          }));
+          state.currentPageIndex = Math.min(Math.max(0, data.currentPageIndex || 0), state.pages.length - 1);
+        } else {
+          state.pages = [createPage('white', 'dot')];
+          state.currentPageIndex = 0;
+        }
+      }
+
+      /* =====================================================================
+       * 4. CHUYỂN ĐỔI TỌA ĐỘ & KÍCH THƯỚC CANVAS SẮC NÉT THEO DPR
+       * ===================================================================== */
+      function resizeCanvases() {
+        dpr = Math.max(1, window.devicePixelRatio || 1);
+        viewW = window.innerWidth;
+        viewH = window.innerHeight;
+        [bgCanvas, mainCanvas, liveCanvas].forEach(c => {
+          c.width = Math.round(viewW * dpr);
+          c.height = Math.round(viewH * dpr);
+          c.style.width = viewW + 'px';
+          c.style.height = viewH + 'px';
+        });
+        renderAll();
+      }
+
+      function screenToWorld(sx, sy) {
+        return {
+          x: (sx - state.panX) / state.zoom,
+          y: (sy - state.panY) / state.zoom,
+        };
+      }
+
+      function getEffectiveTool() {
+        return tempToolOverride || state.tool;
+      }
+
+      function getStrokeWidth(baseSize, pressure) {
+        if (!state.usePressure) return baseSize;
+        const p = Math.max(0, Math.min(1, pressure == null ? 0.5 : pressure));
+        // Công thức dịu mắt chuyên cho chữ giảng bài dễ đọc
+        return baseSize * (0.65 + 0.6 * p);
+      }
+
+      /* =====================================================================
+       * 5. VẼ LỚP 1: NỀN BẢNG, LƯỚI & ẢNH ĐỀ BÀI (bgCanvas)
+       * ===================================================================== */
+      function getOrLoadImage(dataUrl, cb) {
+        if (!dataUrl) return null;
+        if (imageCache.has(dataUrl)) {
+          const img = imageCache.get(dataUrl);
+          if (img.complete) return img;
+          return null;
+        }
+        const img = new Image();
+        img.onload = () => {
+          imageCache.set(dataUrl, img);
+          if (cb) cb();
+        };
+        img.src = dataUrl;
+        imageCache.set(dataUrl, img);
+        return null;
+      }
+
+      function renderBackgroundToCtx(ctx, w, h, page, zoom, panX, panY) {
+        const theme = BG_THEMES[page.bg] || BG_THEMES.white;
+        ctx.save();
+        ctx.fillStyle = theme.hex;
+        ctx.fillRect(0, 0, w, h);
+
+        // Chuyển sang hệ tọa độ world
+        ctx.translate(panX, panY);
+        ctx.scale(zoom, zoom);
+
+        // Tính vùng nhìn thấy theo world coords
+        const left = -panX / zoom;
+        const top = -panY / zoom;
+        const right = left + w / zoom;
+        const bottom = top + h / zoom;
+
+        // Vẽ ảnh nền đề bài (nếu có) căn giữa trang
+        if (page.bgImage && page.bgImage.dataUrl) {
+          const img = getOrLoadImage(page.bgImage.dataUrl, () => renderBackground());
+          if (img && img.complete && img.naturalWidth > 0) {
+            const drawW = page.bgImage.drawW || img.naturalWidth;
+            const drawH = page.bgImage.drawH || img.naturalHeight;
+            const drawX = (page.bgImage.drawX != null) ? page.bgImage.drawX : (w / 2 - drawW / 2);
+            const drawY = (page.bgImage.drawY != null) ? page.bgImage.drawY : (h / 2 - drawH / 2);
+            ctx.drawImage(img, drawX, drawY, drawW, drawH);
+          }
+        }
+
+        // Vẽ lưới ô ly / dòng kẻ / chấm bi
+        const step = 32;
+        if (page.grid !== 'none') {
+          const startX = Math.floor(left / step) * step;
+          const startY = Math.floor(top / step) * step;
+          ctx.beginPath();
+
+          if (page.grid === 'square') {
+            ctx.strokeStyle = theme.grid;
+            ctx.lineWidth = Math.max(0.8 / zoom, 0.5);
+            for (let x = startX; x <= right; x += step) {
+              ctx.moveTo(x, top);
+              ctx.lineTo(x, bottom);
+            }
+            for (let y = startY; y <= bottom; y += step) {
+              ctx.moveTo(left, y);
+              ctx.lineTo(right, y);
+            }
+            ctx.stroke();
+          } else if (page.grid === 'lined') {
+            ctx.strokeStyle = theme.grid;
+            ctx.lineWidth = Math.max(1 / zoom, 0.6);
+            for (let y = startY; y <= bottom; y += step) {
+              ctx.moveTo(left, y);
+              ctx.lineTo(right, y);
+            }
+            ctx.stroke();
+          } else if (page.grid === 'dot') {
+            ctx.fillStyle = theme.dot;
+            const r = Math.max(1.3 / Math.sqrt(zoom), 0.9);
+            for (let x = startX; x <= right; x += step) {
+              for (let y = startY; y <= bottom; y += step) {
+                ctx.moveTo(x + r, y);
+                ctx.arc(x, y, r, 0, Math.PI * 2);
+              }
+            }
+            ctx.fill();
+          }
+        }
+
+        ctx.restore();
+      }
+
+      function renderBackground() {
+        const page = getPage();
+        bgCtx.save();
+        bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        renderBackgroundToCtx(bgCtx, viewW, viewH, page, state.zoom, state.panX, state.panY);
+        bgCtx.restore();
+        syncUITheme(page);
+      }
+
+      function syncUITheme(page) {
+        const theme = BG_THEMES[page.bg] || BG_THEMES.white;
+        const wasDark = document.body.classList.contains('dark-ui');
+        document.body.classList.toggle('dark-ui', !!theme.dark);
+        document.getElementById('bg-preview-dot').style.background = theme.hex;
+
+        // Khi đổi giữa nền sáng <-> tối, tự cập nhật bảng 5 màu thông minh
+        if (wasDark !== !!theme.dark) {
+          const palette = theme.dark ? PALETTES.dark : PALETTES.light;
+          state.color = palette[state.colorIndex % palette.length];
+          renderColorSwatches();
+        }
+      }
+
+      /* =====================================================================
+       * 6. THUẬT TOÁN VẼ NÉT MƯỢT (QUADRATIC BÉZIER + LỰC NHẤN BÚT)
+       * ===================================================================== */
+      function drawStroke(ctx, item, isDarkBg, isErasingHighlight = false) {
+        const pts = item.points;
+        if (!pts || pts.length === 0) return;
+
+        ctx.save();
+        const isHL = item.tool === 'highlighter';
+
+        if (isHL) {
+          ctx.globalCompositeOperation = isDarkBg ? 'screen' : 'multiply';
+          ctx.globalAlpha = isDarkBg ? 0.28 : 0.34;
+        } else {
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = item.alpha == null ? 1 : item.alpha;
+        }
+
+        if (isErasingHighlight) {
+          ctx.globalAlpha = 0.28;
+        }
+
+        ctx.strokeStyle = isErasingHighlight ? '#ef4444' : item.color;
+        ctx.fillStyle = isErasingHighlight ? '#ef4444' : item.color;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        const baseSize = isHL ? Math.max(item.size * 4.5, 16) : item.size;
+
+        // Trường hợp chỉ chấm 1 điểm
+        if (pts.length === 1) {
+          const w = isHL ? baseSize : (item.usePressure ? getStrokeWidthRaw(baseSize, pts[0].p) : baseSize);
+          ctx.beginPath();
+          ctx.arc(pts[0].x, pts[0].y, w / 2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          return;
+        }
+
+        // Bút dạ quang hoặc khi tắt lực nhấn: 1 path Quadratic Bézier liền mạch cực nhanh & đẹp
+        if (isHL || !item.usePressure) {
+          ctx.lineWidth = baseSize;
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (let i = 1; i < pts.length - 1; i++) {
+            const mx = (pts[i].x + pts[i + 1].x) / 2;
+            const my = (pts[i].y + pts[i + 1].y) / 2;
+            ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+          }
+          const last = pts[pts.length - 1];
+          ctx.lineTo(last.x, last.y);
+          ctx.stroke();
+          ctx.restore();
+          return;
+        }
+
+        // Bút mực CÓ lực nhấn: vẽ từng đoạn Bézier với độ dày biến thiên mượt
+        for (let i = 0; i < pts.length - 1; i++) {
+          const p0 = pts[i];
+          const p1 = pts[i + 1];
+          const midX = (p0.x + p1.x) / 2;
+          const midY = (p0.y + p1.y) / 2;
+          const prevMidX = i === 0 ? p0.x : (pts[i - 1].x + p0.x) / 2;
+          const prevMidY = i === 0 ? p0.y : (pts[i - 1].y + p0.y) / 2;
+          const avgP = ((p0.p == null ? 0.5 : p0.p) + (p1.p == null ? 0.5 : p1.p)) / 2;
+
+          ctx.lineWidth = getStrokeWidthRaw(baseSize, avgP);
+          ctx.beginPath();
+          ctx.moveTo(prevMidX, prevMidY);
+          ctx.quadraticCurveTo(p0.x, p0.y, midX, midY);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function getStrokeWidthRaw(baseSize, pressure) {
+        const p = Math.max(0, Math.min(1, pressure == null ? 0.5 : pressure));
+        return baseSize * (0.65 + 0.6 * p);
+      }
+
+      function drawShape(ctx, item, isErasingHighlight = false) {
+        ctx.save();
+        ctx.strokeStyle = isErasingHighlight ? '#ef4444' : item.color;
+        ctx.fillStyle = isErasingHighlight ? '#ef4444' : item.color;
+        ctx.globalAlpha = isErasingHighlight ? 0.35 : 1;
+        ctx.lineWidth = item.size;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        const { x1, y1, x2, y2, shape } = item;
+        ctx.beginPath();
+        if (shape === 'line') {
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+        } else if (shape === 'arrow') {
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+          // Đầu mũi tên cân đối
+          const angle = Math.atan2(y2 - y1, x2 - x1);
+          const headLen = Math.max(12, item.size * 3.8);
+          ctx.beginPath();
+          ctx.moveTo(x2, y2);
+          ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6.5), y2 - headLen * Math.sin(angle - Math.PI / 6.5));
+          ctx.moveTo(x2, y2);
+          ctx.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 6.5), y2 - headLen * Math.sin(angle + Math.PI / 6.5));
+          ctx.stroke();
+        } else if (shape === 'rect') {
+          ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+        } else if (shape === 'ellipse') {
+          const cx = (x1 + x2) / 2;
+          const cy = (y1 + y2) / 2;
+          const rx = Math.abs(x2 - x1) / 2;
+          const ry = Math.abs(y2 - y1) / 2;
+          ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawTextItem(ctx, item, isErasingHighlight = false) {
+        if (!item.text) return;
+        ctx.save();
+        ctx.fillStyle = isErasingHighlight ? '#ef4444' : item.color;
+        ctx.globalAlpha = isErasingHighlight ? 0.35 : 1;
+        const fontSize = Math.max(14, item.size * 5);
+        ctx.font = `600 ${fontSize}px 'Inter', system-ui, sans-serif`;
+        ctx.textBaseline = 'top';
+        const lines = item.text.split('\n');
+        const lineH = fontSize * 1.35;
+        lines.forEach((line, idx) => {
+          ctx.fillText(line, item.x, item.y + idx * lineH);
+        });
+        ctx.restore();
+      }
+
+      /* =====================================================================
+       * 7. VẼ LỚP 2: TẤT CẢ NÉT ĐÃ CHỐT (mainCanvas)
+       *    Highlighter luôn nằm DƯỚI nét mực, hình học & văn bản!
+       * ===================================================================== */
+      function renderItemsToCtx(ctx, page, zoom, panX, panY, highlightSet) {
+        const theme = BG_THEMES[page.bg] || BG_THEMES.white;
+        ctx.save();
+        ctx.translate(panX, panY);
+        ctx.scale(zoom, zoom);
+
+        // Lớp 2A: toàn bộ nét highlighter (dạ quang) nằm dưới
+        for (const item of page.items) {
+          if (item.type === 'stroke' && item.tool === 'highlighter') {
+            drawStroke(ctx, item, theme.dark, highlightSet && highlightSet.has(item.id));
+          }
+        }
+
+        // Lớp 2B: nét bút mực, hình học & văn bản nằm trên
+        for (const item of page.items) {
+          const isHL = highlightSet && highlightSet.has(item.id);
+          if (item.type === 'stroke' && item.tool !== 'highlighter') {
+            drawStroke(ctx, item, theme.dark, isHL);
+          } else if (item.type === 'shape') {
+            drawShape(ctx, item, isHL);
+          } else if (item.type === 'text') {
+            drawTextItem(ctx, item, isHL);
+          }
+        }
+        ctx.restore();
+      }
+
+      function renderMain() {
+        const page = getPage();
+        mainCtx.save();
+        mainCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        mainCtx.clearRect(0, 0, viewW, viewH);
+        renderItemsToCtx(mainCtx, page, state.zoom, state.panX, state.panY, hoveredEraseIds);
+        mainCtx.restore();
+      }
+
+      /* =====================================================================
+       * 8. VẼ LỚP 3: NÉT ĐANG KÉO, LASER TỰ MỜ & CON TRỎ HOVER (liveCanvas)
+       * ===================================================================== */
+      function renderLive() {
+        const page = getPage();
+        const theme = BG_THEMES[page.bg] || BG_THEMES.white;
+        liveCtx.save();
+        liveCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        liveCtx.clearRect(0, 0, viewW, viewH);
+
+        liveCtx.save();
+        liveCtx.translate(state.panX, state.panY);
+        liveCtx.scale(state.zoom, state.zoom);
+
+        if (currentStroke) {
+          drawStroke(liveCtx, currentStroke, theme.dark, false);
+        }
+        if (currentShape) {
+          drawShape(liveCtx, currentShape, false);
+        }
+
+        // Vẽ vệt Laser tự mờ sau 1.4 giây
+        const now = performance.now();
+        laserTrail = laserTrail.filter(pt => now - pt.t < 1400);
+        if (laserTrail.length > 1) {
+          for (let i = 1; i < laserTrail.length; i++) {
+            const p0 = laserTrail[i - 1];
+            const p1 = laserTrail[i];
+            if (p1.break) continue;
+            const age = now - p1.t;
+            const life = Math.max(0, 1 - age / 1400);
+            liveCtx.save();
+            liveCtx.lineCap = 'round';
+            // Ánh hào quang đỏ
+            liveCtx.strokeStyle = `rgba(239, 68, 68, ${life * 0.45})`;
+            liveCtx.lineWidth = (10 * life + 2) / Math.sqrt(state.zoom);
+            liveCtx.beginPath();
+            liveCtx.moveTo(p0.x, p0.y);
+            liveCtx.lineTo(p1.x, p1.y);
+            liveCtx.stroke();
+            // Lõi trắng sáng
+            liveCtx.strokeStyle = `rgba(255, 255, 255, ${life * 0.9})`;
+            liveCtx.lineWidth = (3.5 * life) / Math.sqrt(state.zoom);
+            liveCtx.stroke();
+            liveCtx.restore();
+          }
+        }
+        liveCtx.restore();
+
+        // Con trỏ xem trước khi rê bút (Hover preview) theo screen coords
+        const effTool = getEffectiveTool();
+        if (hoverPoint && effTool !== 'pan' && effTool !== 'text') {
+          liveCtx.save();
+          const { screenX, screenY } = hoverPoint;
+          if (effTool === 'eraser') {
+            liveCtx.beginPath();
+            liveCtx.arc(screenX, screenY, 13, 0, Math.PI * 2);
+            liveCtx.fillStyle = 'rgba(239, 68, 68, 0.14)';
+            liveCtx.fill();
+            liveCtx.lineWidth = 1.8;
+            liveCtx.strokeStyle = '#ef4444';
+            liveCtx.stroke();
+          } else if (effTool === 'laser') {
+            liveCtx.beginPath();
+            liveCtx.arc(screenX, screenY, 7, 0, Math.PI * 2);
+            liveCtx.fillStyle = 'rgba(239, 68, 68, 0.35)';
+            liveCtx.fill();
+            liveCtx.beginPath();
+            liveCtx.arc(screenX, screenY, 3.5, 0, Math.PI * 2);
+            liveCtx.fillStyle = '#ef4444';
+            liveCtx.fill();
+          } else if (effTool === 'highlighter') {
+            const r = Math.max(state.size * 4.5, 16) * state.zoom / 2;
+            liveCtx.beginPath();
+            liveCtx.arc(screenX, screenY, r, 0, Math.PI * 2);
+            liveCtx.fillStyle = state.color;
+            liveCtx.globalAlpha = 0.28;
+            liveCtx.fill();
+            liveCtx.globalAlpha = 0.7;
+            liveCtx.lineWidth = 1.2;
+            liveCtx.strokeStyle = state.color;
+            liveCtx.stroke();
+          } else if (effTool === 'pen') {
+            const r = Math.max(2.5, (state.size * state.zoom) / 2);
+            liveCtx.beginPath();
+            liveCtx.arc(screenX, screenY, r, 0, Math.PI * 2);
+            liveCtx.fillStyle = state.color;
+            liveCtx.fill();
+            liveCtx.lineWidth = 1;
+            liveCtx.strokeStyle = theme.dark ? 'rgba(255,255,255,0.65)' : 'rgba(0,0,0,0.28)';
+            liveCtx.stroke();
+          } else if (effTool === 'shape') {
+            liveCtx.strokeStyle = theme.dark ? '#f8fafc' : '#0f172a';
+            liveCtx.lineWidth = 1.4;
+            liveCtx.beginPath();
+            liveCtx.moveTo(screenX - 8, screenY);
+            liveCtx.lineTo(screenX + 8, screenY);
+            liveCtx.moveTo(screenX, screenY - 8);
+            liveCtx.lineTo(screenX, screenY + 8);
+            liveCtx.stroke();
+          }
+          liveCtx.restore();
+        }
+
+        liveCtx.restore();
+
+        // Tiếp tục chạy animation loop nếu còn vệt laser
+        if (laserTrail.length > 0 && !laserAnimId) {
+          laserAnimId = requestAnimationFrame(() => {
+            laserAnimId = null;
+            renderLive();
+          });
+        }
+      }
+
+      function renderAll() {
+        renderBackground();
+        renderMain();
+        renderLive();
+      }
+
+      /* =====================================================================
+       * 9. HIT-TEST ĐỂ TẨY THEO NÉT (STROKE ERASER)
+       * ===================================================================== */
+      function distToSegment(px, py, x1, y1, x2, y2) {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const lenSq = dx * dx + dy * dy;
+        let t = 0;
+        if (lenSq > 0) {
+          t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+        }
+        const cx = x1 + t * dx;
+        const cy = y1 + t * dy;
+        return Math.hypot(px - cx, py - cy);
+      }
+
+      function hitTestItem(item, wx, wy, tolerance) {
+        if (item.type === 'stroke') {
+          const pts = item.points;
+          const r = tolerance + (item.tool === 'highlighter' ? Math.max(item.size * 2.2, 8) : item.size / 2);
+          if (pts.length === 1) return Math.hypot(wx - pts[0].x, wy - pts[0].y) <= r;
+          for (let i = 0; i < pts.length - 1; i++) {
+            if (distToSegment(wx, wy, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y) <= r) return true;
+          }
+          return false;
+        }
+        if (item.type === 'shape') {
+          const r = tolerance + item.size / 2;
+          const { x1, y1, x2, y2, shape } = item;
+          if (shape === 'line' || shape === 'arrow') {
+            return distToSegment(wx, wy, x1, y1, x2, y2) <= r;
+          }
+          if (shape === 'rect') {
+            return (
+              distToSegment(wx, wy, x1, y1, x2, y1) <= r ||
+              distToSegment(wx, wy, x2, y1, x2, y2) <= r ||
+              distToSegment(wx, wy, x2, y2, x1, y2) <= r ||
+              distToSegment(wx, wy, x1, y2, x1, y1) <= r
+            );
+          }
+          if (shape === 'ellipse') {
+            const cx = (x1 + x2) / 2;
+            const cy = (y1 + y2) / 2;
+            const rx = Math.max(1, Math.abs(x2 - x1) / 2);
+            const ry = Math.max(1, Math.abs(y2 - y1) / 2);
+            const norm = Math.pow((wx - cx) / rx, 2) + Math.pow((wy - cy) / ry, 2);
+            return norm <= 1.25 && norm >= 0.68 || Math.abs(Math.sqrt(norm) - 1) * Math.min(rx, ry) <= r;
+          }
+        }
+        if (item.type === 'text') {
+          const fontSize = Math.max(14, item.size * 5);
+          const lines = (item.text || '').split('\n');
+          const maxLen = Math.max(...lines.map(l => l.length), 1);
+          const w = maxLen * fontSize * 0.6;
+          const h = lines.length * fontSize * 1.35;
+          return wx >= item.x - 6 && wx <= item.x + w + 6 && wy >= item.y - 6 && wy <= item.y + h + 6;
+        }
+        return false;
+      }
+
+      /* =====================================================================
+       * 10. XỬ LÝ POINTER EVENTS CHUYÊN SÂU CHO BẢNG VẼ (getCoalescedEvents)
+       * ===================================================================== */
+      function updateCanvasCursor() {
+        const eff = getEffectiveTool();
+        stage.classList.toggle('pan-cursor', eff === 'pan');
+        stage.classList.toggle('panning', isPanning);
+        stage.classList.toggle('text-cursor', eff === 'text');
+      }
+
+      function applyShiftConstraint(x1, y1, x2, y2, shape) {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        if (shape === 'line' || shape === 'arrow') {
+          const angle = Math.atan2(dy, dx);
+          const snapped = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
+          const dist = Math.hypot(dx, dy);
+          return { x2: x1 + dist * Math.cos(snapped), y2: y1 + dist * Math.sin(snapped) };
+        }
+        const side = Math.max(Math.abs(dx), Math.abs(dy));
+        return {
+          x2: x1 + side * (dx < 0 ? -1 : 1),
+          y2: y1 + side * (dy < 0 ? -1 : 1),
+        };
+      }
+
+      stage.addEventListener('contextmenu', e => e.preventDefault());
+
+      stage.addEventListener('pointerdown', (e) => {
+        closePopovers();
+        if (activeTextEditor) commitTextEditor();
+
+        // Nhận diện nút trên thân bút bảng vẽ
+        if (e.buttons & 32 || e.button === 5) {
+          tempToolOverride = 'eraser';
+        } else if (e.buttons & 2 || e.button === 1 || spacePressed) {
+          tempToolOverride = 'pan';
+        }
+        updateCanvasCursor();
+
+        const eff = getEffectiveTool();
+        const rect = stage.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        const w = screenToWorld(sx, sy);
+
+        stage.setPointerCapture(e.pointerId);
+
+        if (eff === 'pan') {
+          isPanning = true;
+          lastPanScreen = { x: e.clientX, y: e.clientY };
+          updateCanvasCursor();
+          return;
+        }
+
+        if (eff === 'text') {
+          openTextEditor(sx, sy, w.x, w.y);
+          return;
+        }
+
+        if (eff === 'laser') {
+          laserTrail.push({ x: w.x, y: w.y, t: performance.now(), break: true });
+          renderLive();
+          return;
+        }
+
+        if (eff === 'eraser') {
+          isErasing = true;
+          eraseAt(w.x, w.y, true);
+          return;
+        }
+
+        if (eff === 'shape') {
+          currentShape = {
+            id: uid(),
+            type: 'shape',
+            shape: state.shapeType,
+            x1: w.x, y1: w.y, x2: w.x, y2: w.y,
+            color: state.color,
+            size: state.size,
+          };
+          renderLive();
+          return;
+        }
+
+        // Bút mực hoặc bút dạ quang
+        emptyHint.style.opacity = '0';
+        const p = e.pointerType === 'pen' ? e.pressure : 0.5;
+        currentStroke = {
+          id: uid(),
+          type: 'stroke',
+          tool: eff,
+          color: state.color,
+          size: state.size,
+          usePressure: state.usePressure && e.pointerType === 'pen',
+          alpha: 1,
+          points: [{ x: w.x, y: w.y, p }],
+        };
+        renderLive();
+      });
+
+      stage.addEventListener('pointermove', (e) => {
+        const rect = stage.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        const w = screenToWorld(sx, sy);
+
+        hoverPoint = { screenX: sx, screenY: sy, x: w.x, y: w.y, pointerType: e.pointerType, buttons: e.buttons };
+
+        // Khi chưa nhấn bút (Hover preview)
+        if (e.buttons === 0 && !currentStroke && !currentShape && !isPanning && !isErasing) {
+          if (getEffectiveTool() === 'eraser') {
+            updateEraseHover(w.x, w.y);
+          } else if (hoveredEraseIds.size > 0) {
+            hoveredEraseIds.clear();
+            renderMain();
+          }
+          renderLive();
+          return;
+        }
+
+        if (isPanning) {
+          state.panX += e.clientX - lastPanScreen.x;
+          state.panY += e.clientY - lastPanScreen.y;
+          lastPanScreen = { x: e.clientX, y: e.clientY };
+          renderAll();
+          return;
+        }
+
+        const eff = getEffectiveTool();
+
+        if (eff === 'laser' && (e.buttons & 1)) {
+          const events = (e.getCoalescedEvents && e.getCoalescedEvents()) || [e];
+          const now = performance.now();
+          for (const ev of events) {
+            const ew = screenToWorld(ev.clientX - rect.left, ev.clientY - rect.top);
+            laserTrail.push({ x: ew.x, y: ew.y, t: now, break: false });
+          }
+          renderLive();
+          return;
+        }
+
+        if (isErasing) {
+          eraseAt(w.x, w.y, false);
+          renderLive();
+          return;
+        }
+
+        if (currentShape) {
+          let x2 = w.x;
+          let y2 = w.y;
+          if (e.shiftKey) {
+            const constrained = applyShiftConstraint(currentShape.x1, currentShape.y1, x2, y2, currentShape.shape);
+            x2 = constrained.x2;
+            y2 = constrained.y2;
+          }
+          currentShape.x2 = x2;
+          currentShape.y2 = y2;
+          renderLive();
+          return;
+        }
+
+        if (currentStroke) {
+          // Lấy đầy đủ điểm trung gian bằng getCoalescedEvents để không gãy góc khi viết nhanh
+          const events = (e.getCoalescedEvents && e.getCoalescedEvents()) || [e];
+          for (const ev of events) {
+            const esx = ev.clientX - rect.left;
+            const esy = ev.clientY - rect.top;
+            const ew = screenToWorld(esx, esy);
+            const p = ev.pointerType === 'pen' ? ev.pressure : 0.5;
+            const last = currentStroke.points[currentStroke.points.length - 1];
+            if (!last || Math.hypot(ew.x - last.x, ew.y - last.y) >= 0.4) {
+              currentStroke.points.push({ x: ew.x, y: ew.y, p });
+            }
+          }
+          renderLive();
+        }
+      });
+
+      function endPointerInteraction(e) {
+        if (isPanning) {
+          isPanning = false;
+        }
+        if (isErasing) {
+          isErasing = false;
+          hoveredEraseIds.clear();
+          renderMain();
+        }
+        if (currentShape) {
+          const dist = Math.hypot(currentShape.x2 - currentShape.x1, currentShape.y2 - currentShape.y1);
+          if (dist > 4) {
+            const page = getPage();
+            pushHistory(page);
+            page.items.push(currentShape);
+            renderMain();
+            updateEmptyHint();
+            scheduleSave();
+          }
+          currentShape = null;
+        }
+        if (currentStroke) {
+          const page = getPage();
+          pushHistory(page);
+          page.items.push(currentStroke);
+          currentStroke = null;
+          renderMain();
+          updateEmptyHint();
+          scheduleSave();
+        }
+        if (tempToolOverride && !spacePressed) {
+          tempToolOverride = null;
+        }
+        updateCanvasCursor();
+        renderLive();
+        if (e && e.pointerId != null && stage.hasPointerCapture && stage.hasPointerCapture(e.pointerId)) {
+          stage.releasePointerCapture(e.pointerId);
+        }
+      }
+
+      stage.addEventListener('pointerup', endPointerInteraction);
+      stage.addEventListener('pointercancel', endPointerInteraction);
+      stage.addEventListener('pointerleave', () => {
+        hoverPoint = null;
+        if (hoveredEraseIds.size > 0) {
+          hoveredEraseIds.clear();
+          renderMain();
+        }
+        renderLive();
+      });
+
+      function updateEraseHover(wx, wy) {
+        const page = getPage();
+        const tol = 12 / state.zoom;
+        const nextSet = new Set();
+        for (let i = page.items.length - 1; i >= 0; i--) {
+          if (hitTestItem(page.items[i], wx, wy, tol)) {
+            nextSet.add(page.items[i].id);
+            break;
+          }
+        }
+        let changed = nextSet.size !== hoveredEraseIds.size;
+        if (!changed) {
+          for (const id of nextSet) if (!hoveredEraseIds.has(id)) changed = true;
+        }
+        if (changed) {
+          hoveredEraseIds = nextSet;
+          renderMain();
+        }
+      }
+
+      let eraseHistoryPushed = false;
+      function eraseAt(wx, wy, isFirstPoint) {
+        if (isFirstPoint) eraseHistoryPushed = false;
+        const page = getPage();
+        const tol = 13 / state.zoom;
+        const hitIdx = [];
+        for (let i = page.items.length - 1; i >= 0; i--) {
+          if (hitTestItem(page.items[i], wx, wy, tol)) {
+            hitIdx.push(i);
+          }
+        }
+        if (hitIdx.length > 0) {
+          if (!eraseHistoryPushed) {
+            pushHistory(page);
+            eraseHistoryPushed = true;
+          }
+          for (const idx of hitIdx) page.items.splice(idx, 1);
+          renderMain();
+          updateEmptyHint();
+          scheduleSave();
+        }
+      }
+
+      /* =====================================================================
+       * 11. CHÈN CHỮ TRỰC TIẾP (VECTOR TEXT)
+       * ===================================================================== */
+      function openTextEditor(sx, sy, wx, wy) {
+        const ta = document.createElement('textarea');
+        ta.id = 'text-editor-overlay';
+        const fontSize = Math.max(14, state.size * 5) * state.zoom;
+        ta.style.left = sx + 'px';
+        ta.style.top = sy + 'px';
+        ta.style.color = state.color;
+        ta.style.fontSize = fontSize + 'px';
+        ta.placeholder = 'Nhập văn bản...';
+        ta.rows = 1;
+
+        ta.addEventListener('input', () => {
+          ta.style.height = 'auto';
+          ta.style.height = ta.scrollHeight + 'px';
+        });
+        ta.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            ta.value = '';
+            commitTextEditor();
+          } else if (e.key === 'Enter' && (e.ctrlKey || !e.shiftKey)) {
+            e.preventDefault();
+            commitTextEditor();
+          }
+        });
+        document.body.appendChild(ta);
+        ta.focus();
+        activeTextEditor = { el: ta, wx, wy };
+      }
+
+      function commitTextEditor() {
+        if (!activeTextEditor) return;
+        const { el, wx, wy } = activeTextEditor;
+        const text = el.value.trim();
+        el.remove();
+        activeTextEditor = null;
+        if (text) {
+          const page = getPage();
+          pushHistory(page);
+          page.items.push({
+            id: uid(),
+            type: 'text',
+            text,
+            x: wx,
+            y: wy,
+            color: state.color,
+            size: state.size,
+          });
+          renderMain();
+          updateEmptyHint();
+          scheduleSave();
+        }
+      }
+
+      /* =====================================================================
+       * 12. ZOOM QUANH CON TRỎ (Ctrl+Cuộn chuột)
+       * ===================================================================== */
+      function setZoom(newZoom, pivotX = viewW / 2, pivotY = viewH / 2) {
+        const clamped = Math.min(4, Math.max(0.25, newZoom));
+        const ratio = clamped / state.zoom;
+        state.panX = pivotX - (pivotX - state.panX) * ratio;
+        state.panY = pivotY - (pivotY - state.panY) * ratio;
+        state.zoom = clamped;
+        document.getElementById('zoom-label').textContent = Math.round(state.zoom * 100) + '%';
+        renderAll();
+      }
+
+      window.addEventListener('wheel', (e) => {
+        if (e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          const factor = e.deltaY < 0 ? 1.12 : 0.89;
+          setZoom(state.zoom * factor, e.clientX, e.clientY);
+        }
+      }, { passive: false });
+
+      /* =====================================================================
+       * 13. CHÈN ẢNH NỀN, DÁN CLIPBOARD (Ctrl+V), KÉO THẢ & PDF.JS
+       * ===================================================================== */
+      function insertImageDataUrl(dataUrl, targetPage = getPage()) {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = viewW * 0.84;
+          const maxH = viewH * 0.80;
+          const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight, 1);
+          const drawW = img.naturalWidth * scale;
+          const drawH = img.naturalHeight * scale;
+          targetPage.bgImage = {
+            dataUrl,
+            width: img.naturalWidth,
+            height: img.naturalHeight,
+            drawW,
+            drawH,
+            drawX: (viewW - drawW) / 2,
+            drawY: (viewH - drawH) / 2,
+          };
+          imageCache.set(dataUrl, img);
+          updateBgRemoveButton();
+          renderBackground();
+          updateEmptyHint();
+          scheduleSave();
+          showToast('Đã chèn ảnh đề bài vào trang hiện tại');
+        };
+        img.src = dataUrl;
+      }
+
+      function handleImageFile(file) {
+        if (!file || !file.type.startsWith('image/')) return;
+        const reader = new FileReader();
+        reader.onload = (e) => insertImageDataUrl(e.target.result);
+        reader.readAsDataURL(file);
+      }
+
+      // Dán ảnh từ clipboard bằng Ctrl+V
+      window.addEventListener('paste', (e) => {
+        if (activeTextEditor) return;
+        const items = (e.clipboardData || {}).items || [];
+        for (const item of items) {
+          if (item.type.startsWith('image/')) {
+            e.preventDefault();
+            handleImageFile(item.getAsFile());
+            return;
+          }
+        }
+      });
+
+      // Kéo thả file ảnh hoặc PDF trực tiếp lên bảng
+      const dropOverlay = document.getElementById('drop-overlay');
+      let dragCounter = 0;
+      window.addEventListener('dragenter', (e) => {
+        e.preventDefault();
+        dragCounter++;
+        dropOverlay.classList.add('show');
+      });
+      window.addEventListener('dragover', (e) => e.preventDefault());
+      window.addEventListener('dragleave', () => {
+        dragCounter = Math.max(0, dragCounter - 1);
+        if (dragCounter === 0) dropOverlay.classList.remove('show');
+      });
+      window.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dragCounter = 0;
+        dropOverlay.classList.remove('show');
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (!file) return;
+        if (file.type === 'application/pdf') {
+          importPdfFile(file);
+        } else if (file.type.startsWith('image/')) {
+          handleImageFile(file);
+        }
+      });
+
+      function loadScript(src) {
+        return new Promise((resolve, reject) => {
+          const existing = document.querySelector(`script[src="${src}"]`);
+          if (existing) return resolve();
+          const s = document.createElement('script');
+          s.src = src;
+          s.onload = resolve;
+          s.onerror = reject;
+          document.head.appendChild(s);
+        });
+      }
+
+      async function importPdfFile(file) {
+        showToast('Đang tải bộ đọc PDF...');
+        try {
+          await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+          const pdfjsLib = window.pdfjsLib;
+          pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+          const arrayBuf = await file.arrayBuffer();
+          const pdf = await pdfjsLib.getDocument({ data: arrayBuf }).promise;
+          const total = Math.min(pdf.numPages, 40);
+          const curPage = getPage();
+          const baseBg = curPage.bg;
+          const baseGrid = 'none';
+
+          for (let i = 1; i <= total; i++) {
+            const pdfPage = await pdf.getPage(i);
+            const vp = pdfPage.getViewport({ scale: 1.6 });
+            const off = document.createElement('canvas');
+            off.width = vp.width;
+            off.height = vp.height;
+            const octx = off.getContext('2d');
+            await pdfPage.render({ canvasContext: octx, viewport: vp }).promise;
+            const dataUrl = off.toDataURL('image/png');
+
+            const newPage = createPage(baseBg, baseGrid);
+            const scale = Math.min((viewW * 0.86) / vp.width, (viewH * 0.84) / vp.height, 1.2);
+            const drawW = vp.width * scale;
+            const drawH = vp.height * scale;
+            newPage.bgImage = {
+              dataUrl, width: vp.width, height: vp.height,
+              drawW, drawH, drawX: (viewW - drawW) / 2, drawY: (viewH - drawH) / 2,
+            };
+            state.pages.push(newPage);
+          }
+          goToPage(state.pages.length - total);
+          showToast(`Đã nhập thành công ${total} trang PDF!`);
+        } catch (err) {
+          showToast('Không tải được PDF.js (cần kết nối mạng). Bạn có thể chụp ảnh đề bài và dán bằng Ctrl+V.');
+        }
+      }
+
+      /* =====================================================================
+       * 14. XUẤT PNG, PDF & LƯU/MỞ FILE BÀI GIẢNG (.JSON)
+       * ===================================================================== */
+      function renderPageToExportCanvas(page, scale = 2) {
+        const expW = viewW * scale;
+        const expH = viewH * scale;
+        const c = document.createElement('canvas');
+        c.width = expW;
+        c.height = expH;
+        const ctx = c.getContext('2d');
+        ctx.scale(scale, scale);
+        renderBackgroundToCtx(ctx, viewW, viewH, page, 1, 0, 0);
+        renderItemsToCtx(ctx, page, 1, 0, 0, null);
+        return c;
+      }
+
+      function exportCurrentPng() {
+        const page = getPage();
+        const c = renderPageToExportCanvas(page, 2);
+        const link = document.createElement('a');
+        link.download = `bang-giang-trang-${state.currentPageIndex + 1}.png`;
+        link.href = c.toDataURL('image/png');
+        link.click();
+        showToast('Đã xuất ảnh PNG độ nét cao!');
+      }
+
+      async function exportAllPdf() {
+        showToast('Đang tạo file PDF...');
+        try {
+          await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+          const { jsPDF } = window.jspdf;
+          const orient = viewW >= viewH ? 'landscape' : 'portrait';
+          const pdf = new jsPDF({ orientation: orient, unit: 'px', format: [viewW, viewH] });
+          state.pages.forEach((p, idx) => {
+            if (idx > 0) pdf.addPage([viewW, viewH], orient);
+            const c = renderPageToExportCanvas(p, 1.5);
+            pdf.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, viewW, viewH);
+          });
+          pdf.save('bai-giang.pdf');
+          showToast('Đã xuất toàn bộ bài giảng ra PDF!');
+        } catch (_) {
+          // Fallback: mở cửa sổ in để người dùng chọn "Lưu dưới dạng PDF"
+          const win = window.open('', '_blank');
+          if (!win) {
+            showToast('Trình duyệt chặn cửa sổ bật lên. Vui lòng xuất PNG từng trang.');
+            return;
+          }
+          const imgs = state.pages.map(p => renderPageToExportCanvas(p, 1.5).toDataURL('image/png'));
+          win.document.write(`<html><head><title>In bài giảng PDF</title><style>body{margin:0}img{width:100%;page-break-after:always;display:block}</style></head><body>${imgs.map(s => `<img src="${s}"/>`).join('')}</body></html>`);
+          win.document.close();
+          setTimeout(() => win.print(), 400);
+        }
+      }
+
+      function saveJsonFile() {
+        const blob = new Blob([JSON.stringify(serializeData(), null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `bai-giang-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Đã lưu file bài giảng (.json)');
+      }
+
+      function openJsonFile(file) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          try {
+            const data = JSON.parse(e.target.result);
+            if (!Array.isArray(data.pages) || !data.pages.length) throw new Error('Invalid');
+            state.pages = data.pages.map(p => ({
+              id: p.id || uid(),
+              bg: p.bg || 'white',
+              grid: p.grid || 'dot',
+              bgImage: p.bgImage || null,
+              items: Array.isArray(p.items) ? p.items : [],
+              undoStack: [],
+              redoStack: [],
+            }));
+            goToPage(Math.min(data.currentPageIndex || 0, state.pages.length - 1));
+            scheduleSave();
+            showToast('Đã mở file bài giảng!');
+          } catch (_) {
+            showToast('File bài giảng không hợp lệ.');
+          }
+        };
+        reader.readAsText(file);
+      }
+
+      /* =====================================================================
+       * 15. QUẢN LÝ TRANG, GIAO DIỆN & PHÍM TẮT
+       * ===================================================================== */
+      function goToPage(index) {
+        if (index < 0 || index >= state.pages.length) return;
+        state.currentPageIndex = index;
+        state.panX = 0;
+        state.panY = 0;
+        state.zoom = 1;
+        document.getElementById('zoom-label').textContent = '100%';
+        updatePageIndicator();
+        updateUndoRedoUI();
+        updateBgRemoveButton();
+        updateEmptyHint();
+        renderAll();
+      }
+
+      function updatePageIndicator() {
+        document.getElementById('page-indicator').textContent = `${state.currentPageIndex + 1} / ${state.pages.length}`;
+      }
+
+      function updateBgRemoveButton() {
+        const hasImg = !!getPage().bgImage;
+        document.getElementById('btn-bg-remove-img').classList.toggle('hidden', !hasImg);
+      }
+
+      function renderColorSwatches() {
+        const container = document.getElementById('color-swatches');
+        const page = getPage();
+        const theme = BG_THEMES[page.bg] || BG_THEMES.white;
+        const palette = theme.dark ? PALETTES.dark : PALETTES.light;
+        container.innerHTML = '';
+        palette.forEach((hex, idx) => {
+          const btn = document.createElement('button');
+          btn.className = 'w-7 h-7 rounded-full transition transform hover:scale-110 relative flex items-center justify-center';
+          btn.style.background = hex;
+          btn.style.border = state.color.toLowerCase() === hex.toLowerCase()
+            ? `2.5px solid ${theme.dark ? '#38bdf8' : '#2563eb'}`
+            : `1.5px solid ${theme.dark ? 'rgba(255,255,255,0.28)' : 'rgba(15,23,42,0.18)'}`;
+          btn.style.boxShadow = state.color.toLowerCase() === hex.toLowerCase()
+            ? '0 0 0 2px rgba(37,99,235,0.22)'
+            : 'none';
+          btn.title = `Màu ${idx + 1} (phím ${idx + 1})`;
+          btn.addEventListener('click', () => {
+            state.colorIndex = idx;
+            state.color = hex;
+            renderColorSwatches();
+            renderLive();
+          });
+          container.appendChild(btn);
+        });
+      }
+
+      function selectTool(tool) {
+        state.tool = tool;
+        document.querySelectorAll('#main-toolbar .tool-btn[data-tool]').forEach(b => {
+          b.classList.toggle('active', b.dataset.tool === tool);
+        });
+        updateCanvasCursor();
+        renderLive();
+      }
+
+      function setStrokeSize(newSize) {
+        const clamped = Math.max(1, Math.min(24, Math.round(newSize * 2) / 2));
+        state.size = clamped;
+        document.getElementById('size-slider').value = clamped;
+        document.getElementById('size-label').textContent = clamped % 1 === 0 ? clamped : clamped.toFixed(1);
+        document.querySelectorAll('.size-preset').forEach(b => {
+          b.classList.toggle('active', Math.abs(parseFloat(b.dataset.size) - clamped) < 0.3);
+        });
+        renderLive();
+      }
+
+      function closePopovers() {
+        document.getElementById('file-menu').classList.add('hidden');
+        document.getElementById('bg-popover').classList.add('hidden');
+        document.getElementById('shape-popover').classList.add('hidden');
+      }
+
+      function showToast(msg) {
+        const box = document.getElementById('toast-container');
+        const el = document.createElement('div');
+        el.className = 'glass-panel rounded-xl px-4 py-2.5 text-xs font-semibold shadow-lg transition-all duration-300';
+        el.textContent = msg;
+        box.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transform = 'translateY(-6px)';
+          setTimeout(() => el.remove(), 300);
+        }, 2400);
+      }
+
+      function renderThumbnails() {
+        const grid = document.getElementById('thumbnail-grid');
+        grid.innerHTML = '';
+        state.pages.forEach((p, idx) => {
+          const card = document.createElement('button');
+          const active = idx === state.currentPageIndex;
+          card.className = `group relative rounded-xl overflow-hidden border-2 transition text-left ${active ? 'border-blue-500 ring-2 ring-blue-500/30' : 'border-current/15 hover:border-blue-400/60'}`;
+          const c = document.createElement('canvas');
+          c.width = 240;
+          c.height = 145;
+          c.className = 'w-full h-28 object-cover block';
+          const ctx = c.getContext('2d');
+          const s = Math.min(240 / viewW, 145 / viewH);
+          ctx.scale(s, s);
+          renderBackgroundToCtx(ctx, viewW, viewH, p, 1, 0, 0);
+          renderItemsToCtx(ctx, p, 1, 0, 0, null);
+          const badge = document.createElement('div');
+          badge.className = 'absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold bg-black/60 text-white';
+          badge.textContent = `Trang ${idx + 1}`;
+          card.appendChild(c);
+          card.appendChild(badge);
+          card.addEventListener('click', () => {
+            goToPage(idx);
+            document.getElementById('thumbnail-drawer').classList.add('hidden');
+          });
+          grid.appendChild(card);
+        });
+      }
+
+      /* =====================================================================
+       * 16. GẮN SỰ KIỆN NÚT BẤM & KÉO DỜI THANH CÔNG CỤ
+       * ===================================================================== */
+      document.querySelectorAll('#main-toolbar .tool-btn[data-tool]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const tool = btn.dataset.tool;
+          if (tool === 'shape') {
+            const pop = document.getElementById('shape-popover');
+            const rect = btn.getBoundingClientRect();
+            pop.style.left = Math.max(12, rect.left - 42) + 'px';
+            pop.style.top = (rect.bottom + 8) + 'px';
+            pop.classList.toggle('hidden');
+          } else {
+            document.getElementById('shape-popover').classList.add('hidden');
+          }
+          selectTool(tool);
+        });
+      });
+
+      document.querySelectorAll('.shape-option').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.shapeType = btn.dataset.shape;
+          document.querySelectorAll('.shape-option').forEach(b => b.classList.toggle('active', b === btn));
+          document.getElementById('shape-tool-icon').innerHTML = btn.querySelector('svg').innerHTML;
+          document.getElementById('shape-popover').classList.add('hidden');
+          selectTool('shape');
+        });
+      });
+
+      document.querySelectorAll('.size-preset').forEach(btn => {
+        btn.addEventListener('click', () => setStrokeSize(parseFloat(btn.dataset.size)));
+      });
+      document.getElementById('size-slider').addEventListener('input', (e) => setStrokeSize(parseFloat(e.target.value)));
+      document.getElementById('custom-color-input').addEventListener('input', (e) => {
+        state.color = e.target.value;
+        renderColorSwatches();
+      });
+
+      document.getElementById('btn-pressure').addEventListener('click', (e) => {
+        state.usePressure = !state.usePressure;
+        e.currentTarget.classList.toggle('active', state.usePressure);
+        showToast(state.usePressure ? 'Đã bật lực nhấn bút cảm ứng' : 'Đã tắt lực nhấn (nét đều tăm tắp)');
+      });
+
+      document.getElementById('btn-undo').addEventListener('click', undo);
+      document.getElementById('btn-redo').addEventListener('click', redo);
+      document.getElementById('btn-clear-page').addEventListener('click', () => {
+        const page = getPage();
+        if (!page.items.length) return;
+        pushHistory(page);
+        page.items = [];
+        renderMain();
+        updateEmptyHint();
+        scheduleSave();
+        showToast('Đã xóa sạch nét (Ctrl+Z để hoàn tác)');
+      });
+
+      // Menu tệp
+      document.getElementById('btn-menu').addEventListener('click', (e) => {
+        e.stopPropagation();
+        document.getElementById('bg-popover').classList.add('hidden');
+        document.getElementById('file-menu').classList.toggle('hidden');
+      });
+      document.getElementById('menu-insert-img').addEventListener('click', () => { closePopovers(); document.getElementById('input-image').click(); });
+      document.getElementById('menu-import-pdf').addEventListener('click', () => { closePopovers(); document.getElementById('input-pdf').click(); });
+      document.getElementById('menu-export-png').addEventListener('click', () => { closePopovers(); exportCurrentPng(); });
+      document.getElementById('menu-export-pdf').addEventListener('click', () => { closePopovers(); exportAllPdf(); });
+      document.getElementById('menu-save-json').addEventListener('click', () => { closePopovers(); saveJsonFile(); });
+      document.getElementById('menu-open-json').addEventListener('click', () => { closePopovers(); document.getElementById('input-json').click(); });
+      document.getElementById('menu-presentation').addEventListener('click', () => {
+        closePopovers();
+        document.body.classList.toggle('presentation-mode');
+      });
+      document.getElementById('menu-shortcuts-open').addEventListener('click', () => {
+        closePopovers();
+        document.getElementById('shortcuts-modal').classList.replace('hidden', 'flex');
+      });
+
+      document.getElementById('input-image').addEventListener('change', (e) => { if (e.target.files[0]) handleImageFile(e.target.files[0]); e.target.value = ''; });
+      document.getElementById('input-pdf').addEventListener('change', (e) => { if (e.target.files[0]) importPdfFile(e.target.files[0]); e.target.value = ''; });
+      document.getElementById('input-json').addEventListener('change', (e) => { if (e.target.files[0]) openJsonFile(e.target.files[0]); e.target.value = ''; });
+
+      // Quản lý trang
+      document.getElementById('btn-prev-page').addEventListener('click', () => goToPage(state.currentPageIndex - 1));
+      document.getElementById('btn-next-page').addEventListener('click', () => goToPage(state.currentPageIndex + 1));
+      document.getElementById('btn-add-page').addEventListener('click', () => {
+        const cur = getPage();
+        const np = createPage(cur.bg, cur.grid);
+        state.pages.splice(state.currentPageIndex + 1, 0, np);
+        goToPage(state.currentPageIndex + 1);
+        scheduleSave();
+      });
+      document.getElementById('btn-dup-page').addEventListener('click', () => {
+        const cur = getPage();
+        const copy = JSON.parse(JSON.stringify({ id: uid(), bg: cur.bg, grid: cur.grid, bgImage: cur.bgImage, items: cur.items }));
+        copy.undoStack = [];
+        copy.redoStack = [];
+        state.pages.splice(state.currentPageIndex + 1, 0, copy);
+        goToPage(state.currentPageIndex + 1);
+        scheduleSave();
+        showToast('Đã nhân bản trang');
+      });
+      document.getElementById('btn-del-page').addEventListener('click', () => {
+        if (state.pages.length <= 1) {
+          const p = getPage();
+          pushHistory(p);
+          p.items = [];
+          p.bgImage = null;
+          updateBgRemoveButton();
+          renderAll();
+          scheduleSave();
+          showToast('Đã làm sạch trang duy nhất');
+          return;
+        }
+        state.pages.splice(state.currentPageIndex, 1);
+        goToPage(Math.min(state.currentPageIndex, state.pages.length - 1));
+        scheduleSave();
+      });
+
+      document.getElementById('btn-open-thumbnails').addEventListener('click', () => {
+        const d = document.getElementById('thumbnail-drawer');
+        const willOpen = d.classList.contains('hidden');
+        closePopovers();
+        if (willOpen) {
+          renderThumbnails();
+          d.classList.remove('hidden');
+        } else {
+          d.classList.add('hidden');
+        }
+      });
+      document.getElementById('btn-thumb-close').addEventListener('click', () => document.getElementById('thumbnail-drawer').classList.add('hidden'));
+      document.getElementById('btn-thumb-add').addEventListener('click', () => {
+        const cur = getPage();
+        state.pages.push(createPage(cur.bg, cur.grid));
+        goToPage(state.pages.length - 1);
+        renderThumbnails();
+        scheduleSave();
+      });
+
+      // Cài đặt nền & lưới
+      document.getElementById('btn-bg-settings').addEventListener('click', (e) => {
+        e.stopPropagation();
+        document.getElementById('file-menu').classList.add('hidden');
+        document.getElementById('thumbnail-drawer').classList.add('hidden');
+        document.getElementById('bg-popover').classList.toggle('hidden');
+      });
+      document.querySelectorAll('.bg-choice').forEach(btn => {
+        btn.addEventListener('click', () => {
+          getPage().bg = btn.dataset.bg;
+          renderAll();
+          scheduleSave();
+        });
+      });
+      document.querySelectorAll('.grid-choice').forEach(btn => {
+        btn.addEventListener('click', () => {
+          getPage().grid = btn.dataset.grid;
+          renderBackground();
+          scheduleSave();
+        });
+      });
+      document.getElementById('btn-apply-bg-all').addEventListener('click', () => {
+        const cur = getPage();
+        state.pages.forEach(p => { p.bg = cur.bg; p.grid = cur.grid; });
+        scheduleSave();
+        showToast('Đã áp dụng nền & lưới cho tất cả các trang');
+      });
+      document.getElementById('btn-bg-insert-img').addEventListener('click', () => { closePopovers(); document.getElementById('input-image').click(); });
+      document.getElementById('btn-bg-remove-img').addEventListener('click', () => {
+        getPage().bgImage = null;
+        updateBgRemoveButton();
+        renderBackground();
+        updateEmptyHint();
+        scheduleSave();
+      });
+
+      // Zoom buttons
+      document.getElementById('btn-zoom-in').addEventListener('click', () => setZoom(state.zoom * 1.15));
+      document.getElementById('btn-zoom-out').addEventListener('click', () => setZoom(state.zoom * 0.87));
+      document.getElementById('btn-zoom-reset').addEventListener('click', () => {
+        state.panX = 0; state.panY = 0; setZoom(1);
+      });
+
+      // Modal phím tắt
+      document.getElementById('btn-shortcuts').addEventListener('click', () => document.getElementById('shortcuts-modal').classList.replace('hidden', 'flex'));
+      document.getElementById('btn-close-shortcuts').addEventListener('click', () => document.getElementById('shortcuts-modal').classList.replace('flex', 'hidden'));
+
+      // Kéo dời thanh công cụ nổi phía trên
+      (function enableToolbarDrag() {
+        const bar = document.getElementById('main-toolbar');
+        const handle = document.getElementById('toolbar-drag-handle');
+        let dragging = false, offX = 0, offY = 0;
+        handle.addEventListener('pointerdown', (e) => {
+          dragging = true;
+          const r = bar.getBoundingClientRect();
+          bar.style.left = r.left + 'px';
+          bar.style.top = r.top + 'px';
+          bar.style.transform = 'none';
+          offX = e.clientX - r.left;
+          offY = e.clientY - r.top;
+          handle.setPointerCapture(e.pointerId);
+        });
+        handle.addEventListener('pointermove', (e) => {
+          if (!dragging) return;
+          const x = Math.max(8, Math.min(window.innerWidth - bar.offsetWidth - 8, e.clientX - offX));
+          const y = Math.max(8, Math.min(window.innerHeight - bar.offsetHeight - 8, e.clientY - offY));
+          bar.style.left = x + 'px';
+          bar.style.top = y + 'px';
+        });
+        handle.addEventListener('pointerup', () => { dragging = false; });
+      })();
+
+      /* =====================================================================
+       * 17. HỆ THỐNG PHÍM TẮT 1 TAY TRÁI
+       * ===================================================================== */
+      window.addEventListener('keydown', (e) => {
+        if (activeTextEditor) return; // Không kích hoạt phím tắt khi đang gõ text
+
+        const key = e.key.toLowerCase();
+        if (e.ctrlKey || e.metaKey) {
+          if (key === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
+          if (key === 'y' || (key === 'z' && e.shiftKey)) { e.preventDefault(); redo(); return; }
+          if (key === '0') { e.preventDefault(); state.panX = 0; state.panY = 0; setZoom(1); return; }
+          if (key === '=' || key === '+') { e.preventDefault(); setZoom(state.zoom * 1.15); return; }
+          if (key === '-') { e.preventDefault(); setZoom(state.zoom * 0.87); return; }
+          return;
+        }
+
+        if (e.code === 'Space') {
+          if (!spacePressed) {
+            spacePressed = true;
+            tempToolOverride = 'pan';
+            updateCanvasCursor();
+          }
+          e.preventDefault();
+          return;
+        }
+
+        if (e.key === 'PageUp' || (e.altKey && e.key === 'ArrowLeft')) { e.preventDefault(); goToPage(state.currentPageIndex - 1); return; }
+        if (e.key === 'PageDown' || (e.altKey && e.key === 'ArrowRight')) { e.preventDefault(); goToPage(state.currentPageIndex + 1); return; }
+
+        if (key === 'p') selectTool('pen');
+        else if (key === 'h') selectTool('highlighter');
+        else if (key === 'e') selectTool('eraser');
+        else if (key === 'l') selectTool('laser');
+        else if (key === 's') selectTool('shape');
+        else if (key === 't') selectTool('text');
+        else if (key === 'm') selectTool('pan');
+        else if (key === 'f') document.body.classList.toggle('presentation-mode');
+        else if (key === '?' || (e.shiftKey && e.key === '/')) {
+          const modal = document.getElementById('shortcuts-modal');
+          if (modal.classList.contains('hidden')) modal.classList.replace('hidden', 'flex');
+          else modal.classList.replace('flex', 'hidden');
+        } else if (e.key === 'Escape') {
+          closePopovers();
+          document.getElementById('thumbnail-drawer').classList.add('hidden');
+          document.getElementById('shortcuts-modal').classList.replace('flex', 'hidden');
+        } else if (['1', '2', '3', '4', '5'].includes(e.key)) {
+          const idx = parseInt(e.key, 10) - 1;
+          const theme = BG_THEMES[getPage().bg] || BG_THEMES.white;
+          const palette = theme.dark ? PALETTES.dark : PALETTES.light;
+          state.colorIndex = idx;
+          state.color = palette[idx];
+          renderColorSwatches();
+          renderLive();
+        } else if (e.key === '[') setStrokeSize(state.size - (state.size > 6 ? 1.5 : 0.5));
+        else if (e.key === ']') setStrokeSize(state.size + (state.size >= 6 ? 1.5 : 0.5));
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space') {
+          spacePressed = false;
+          if (!isPanning) tempToolOverride = null;
+          updateCanvasCursor();
+        }
+      });
+
+      /* =====================================================================
+       * 18. KHỞI ĐỘNG ỨNG DỤNG
+       * ===================================================================== */
+      window.addEventListener('resize', resizeCanvases);
+
+      (async function init() {
+        await loadFromStorage();
+        renderColorSwatches();
+        updatePageIndicator();
+        updateUndoRedoUI();
+        updateBgRemoveButton();
+        updateEmptyHint();
+        resizeCanvases();
+        updateCanvasCursor();
+      })();
+    })();
+  </script>
+</body>
+</html>
